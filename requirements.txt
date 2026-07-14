@@ -1,0 +1,11 @@
+Flask
+tensorflow
+numpy
+pandas
+scikit-learn
+joblib
+scapy
+pyshark
+flask_sqlalchemy
+matplotlib
+plotly
