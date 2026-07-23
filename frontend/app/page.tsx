@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-
+const API = process.env.NEXT_PUBLIC_API_URL!;
 interface Detection {
   id: number;
   source_ip: string;
@@ -88,7 +88,7 @@ export default function Dashboard() {
 
   const loadDashboard = async () => {
     try {
-      const res = await fetch("http://127.0.0.1:5000/api/dashboard");
+      const res = await fetch(`${API}/api/dashboard`);
       if (!res.ok) throw new Error("bad response");
       const json = await res.json();
       setData(json);

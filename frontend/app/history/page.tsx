@@ -1,12 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
-
+const API = process.env.NEXT_PUBLIC_API_URL!;
+console.log("API =", API);
 export default function History() {
   const [rows, setRows] = useState<any[]>([]);
 
   useEffect(() => {
-    fetch("http://127.0.0.1:5000/api/dashboard")
+    fetch(`${API}/api/dashboard`)
       .then((r) => r.json())
       .then((d) => setRows(d.latest));
   }, []);

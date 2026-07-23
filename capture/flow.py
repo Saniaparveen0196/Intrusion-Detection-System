@@ -1,6 +1,7 @@
 import time
 from scapy.layers.inet import IP, TCP, UDP
 
+MIN_PACKETS = 5
 FLOW_TIMEOUT = 10
 
 flows = {}
@@ -27,7 +28,6 @@ def get_flow_key(packet):
         sport = packet[UDP].sport
         dport = packet[UDP].dport
 
-    # Make flow bidirectional
     endpoint1 = (src, sport)
     endpoint2 = (dst, dport)
 
@@ -93,7 +93,9 @@ def get_finished_flows():
 
         if now - flow["last"] >= FLOW_TIMEOUT:
 
-            finished.append(flow)
+            if len(flow["packets"]) >= MIN_PACKETS:
+                finished.append(flow)
+
             expired.append(key)
 
     for key in expired:

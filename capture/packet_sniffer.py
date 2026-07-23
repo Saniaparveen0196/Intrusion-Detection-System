@@ -4,11 +4,11 @@ from scapy.all import sniff
 from capture.flow import update_flow, get_finished_flows
 from capture.cicids_features import CICFeatureExtractor
 
-from detection.predictor import predict_live
+from detection.predictor import predict_live, FEATURE_NAMES
 from config import DATABASE_PATH
 from database.db import db
 from database.models import Detection
-
+from utils.logger import logger
 # ---------------------------------------
 # Flask App
 # ---------------------------------------
@@ -37,20 +37,25 @@ def process_packet(packet):
 
         features = extractor.extract()
 
-        print("Number of Features:", len(features))
+        logger.info(f"Number of Features: {len(features)}")
+        logger.info("========== LIVE FEATURE VALUES ==========")
 
+        for name, value in zip(FEATURE_NAMES, features):
+            logger.info(f"{name}: {value}")
+
+        logger.info("==========================================")
         try:
 
             prediction, confidence = predict_live(features)
 
-            print("\n" + "=" * 60)
-            print("Flow Completed")
-            print(f"Source      : {flow['src_ip']}")
-            print(f"Destination : {flow['dst_ip']}")
-            print(f"Packets     : {len(flow['packets'])}")
-            print(f"Prediction  : {prediction}")
-            print(f"Confidence  : {confidence:.4f}")
-            print("=" * 60)
+            logger.info("=" * 60)
+            logger.info("Flow Completed")
+            logger.info(f"Source      : {flow['src_ip']}")
+            logger.info(f"Destination : {flow['dst_ip']}")
+            logger.info(f"Packets     : {len(flow['packets'])}")
+            logger.info(f"Prediction  : {prediction}")
+            logger.info(f"Confidence  : {confidence:.4f}")
+            logger.info("=" * 60)
 
             # ---------------------------------------
             # Save Prediction into Database
@@ -77,10 +82,10 @@ def process_packet(packet):
                 db.session.add(attack)
 
                 db.session.commit()
-                print("Saved:", attack.id)
+                logger.info(f"Saved Detection ID: {attack.id}")
         except Exception as e:
 
-            print("Prediction Error:", e)
+            logger.exception("Prediction Error")
 
 
 # ---------------------------------------
@@ -88,11 +93,12 @@ def process_packet(packet):
 # ---------------------------------------
 
 def start_capture():
+    
 
-    print("=" * 60)
-    print("AI Intrusion Detection System Started")
-    print("Waiting for live network traffic...")
-    print("=" * 60)
+    logger.info("=" * 60)
+    logger.info("AI Intrusion Detection System Started")
+    logger.info("Waiting for live network traffic...")
+    logger.info("=" * 60) 
 
     sniff(
         prn=process_packet,

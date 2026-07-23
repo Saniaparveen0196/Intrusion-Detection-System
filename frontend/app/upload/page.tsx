@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-
+const API = process.env.NEXT_PUBLIC_API_URL!;
 export default function UploadPage() {
   const [file, setFile] = useState<File | null>(null);
   const [message, setMessage] = useState("");
@@ -12,7 +12,7 @@ export default function UploadPage() {
     const formData = new FormData();
     formData.append("file", file);
 
-    const res = await fetch("http://127.0.0.1:5000/predict", {
+    const res = await fetch(`${API}/predict`, {
       method: "POST",
       body: formData,
     });

@@ -1,13 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
-
+const API = process.env.NEXT_PUBLIC_API_URL!;
 export default function Monitor() {
   const [data, setData] = useState<any[]>([]);
 
   useEffect(() => {
     const load = () => {
-      fetch("http://127.0.0.1:5000/api/dashboard")
+      fetch(`${API}/api/dashboard`)
         .then((r) => r.json())
         .then((d) => setData(d.latest));
     };

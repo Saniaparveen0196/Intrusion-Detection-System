@@ -5,15 +5,43 @@ import os
 from config import DATABASE_PATH
 from database.db import db
 from database.models import Detection
-
+from werkzeug.utils import secure_filename
 from detection.predictor import predict_csv
 
-# -------------------------------------------------
-# Flask App
-# -------------------------------------------------
+
 
 app = Flask(__name__)
-CORS(app)
+# Maximum upload size: 10 MB
+app.config["MAX_CONTENT_LENGTH"] = 10 * 1024 * 1024
+
+# Allowed file extensions
+ALLOWED_EXTENSIONS = {"csv"}
+
+
+def allowed_file(filename):
+    return (
+        "." in filename
+        and filename.rsplit(".", 1)[1].lower() in ALLOWED_EXTENSIONS
+    )
+
+CORS(
+    app,
+    resources={
+        r"/api/*": {
+            "origins": [
+                "http://localhost:3000",
+                "http://127.0.0.1:3000"
+            ]
+        },
+        r"/predict": {
+            "origins": [
+                "http://localhost:3000",
+                "http://127.0.0.1:3000"
+            ]
+        }
+    }
+)
+
 
 app.config["SQLALCHEMY_DATABASE_URI"] = f"sqlite:///{DATABASE_PATH}"
 app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
@@ -41,79 +69,159 @@ def home():
 @app.route("/predict", methods=["POST"])
 def predict():
 
+    # -----------------------------
+    # Validate Upload
+    # -----------------------------
+
     if "file" not in request.files:
-        return "No file uploaded", 400
+        return jsonify({
+            "error": "No file uploaded"
+        }), 400
 
     file = request.files["file"]
 
     if file.filename == "":
-        return "No file selected", 400
+        return jsonify({
+            "error": "No file selected"
+        }), 400
 
-    os.makedirs("uploads", exist_ok=True)
+    # Secure filename
+    filename = secure_filename(file.filename)
 
-    path = os.path.join(
-        "uploads",
-        file.filename
+    if not filename:
+        return jsonify({
+            "error": "Invalid filename"
+        }), 400
+
+    # Validate extension
+    if not allowed_file(filename):
+        return jsonify({
+            "error": "Only CSV files are allowed"
+        }), 400
+
+    # -----------------------------
+    # Save File
+    # -----------------------------
+
+    upload_dir = os.path.join(
+        os.path.dirname(os.path.abspath(__file__)),
+        "uploads"
     )
 
-    file.save(path)
+    os.makedirs(upload_dir, exist_ok=True)
 
-    labels, confidence = predict_csv(path)
+    path = os.path.join(
+        upload_dir,
+        filename
+    )
 
-    results = []
+    try:
 
-    attack_count = 0
+        file.save(path)
 
-    for label, score in zip(labels, confidence):
+        # -----------------------------
+        # Run Prediction
+        # -----------------------------
 
-        status = "Benign" if label == "Benign" else "Attack"
+        labels, confidence = predict_csv(path)
 
-        if status == "Attack":
-            attack_count += 1
+        results = []
 
-        detection = Detection(
+        attack_count = 0
 
-            source_ip="-",
+        for label, score in zip(
+            labels,
+            confidence
+        ):
 
-            destination_ip="-",
+            status = (
+                "Benign"
+                if label == "Benign"
+                else "Attack"
+            )
 
-            protocol="-",
+            if status == "Attack":
+                attack_count += 1
 
-            prediction=label,
+            detection = Detection(
 
-            confidence=float(score),
+                source_ip="-",
 
-            status=status
+                destination_ip="-",
 
-        )
+                protocol="-",
 
-        db.session.add(detection)
+                prediction=label,
 
-        results.append({
+                confidence=float(score),
 
-            "prediction": label,
+                status=status
 
-            "confidence": float(score)
+            )
+
+            db.session.add(detection)
+
+            results.append({
+
+                "prediction": label,
+
+                "confidence": round(
+                    float(score) * 100,
+                    2
+                ),
+
+                "status": status
+
+            })
+
+        # Save detections
+        db.session.commit()
+
+        # -----------------------------
+        # Return JSON Response
+        # -----------------------------
+
+        return jsonify({
+
+            "success": True,
+
+            "total": len(results),
+
+            "attacks": attack_count,
+
+            "benign": (
+                len(results)
+                - attack_count
+            ),
+
+            "results": results
 
         })
 
-    db.session.commit()
+    except Exception as e:
 
-    return render_template(
+        # Rollback database on error
+        db.session.rollback()
 
-        "results.html",
+        print(
+            "Prediction Error:",
+            e
+        )
 
-        results=results,
+        return jsonify({
 
-        total=len(results),
+            "success": False,
 
-        attacks=attack_count,
+            "error": "Prediction failed"
 
-        benign=len(results) - attack_count
+        }), 500
 
-    )
+    finally:
 
+        # Delete temporary uploaded file
+        if os.path.exists(path):
 
+            os.remove(path)
 # -------------------------------------------------
 # History Page
 # -------------------------------------------------
@@ -197,9 +305,8 @@ def dashboard_api():
 # -------------------------------------------------
 
 if __name__ == "__main__":
-
     app.run(
-        host="0.0.0.0",
+        host="127.0.0.1",
         port=5000,
-        debug=True
+        debug=False
     )
