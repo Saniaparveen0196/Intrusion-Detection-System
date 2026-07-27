@@ -5,18 +5,6 @@ from utils.model_loader import model, scaler, label_encoder
 from detection.preprocessing import FEATURE_COLUMNS
 
 
-# ============================================================
-# CANONICAL FEATURE SCHEMA
-# ============================================================
-# The feature schema is defined ONLY in preprocessing.py.
-# This prevents duplicate feature lists from becoming inconsistent.
-#
-# Training order:
-# X = df.drop("Label", axis=1)
-#
-# Therefore, FEATURE_COLUMNS must exactly match the 77 columns
-# used when fitting the scaler and model.
-# ============================================================
 
 FEATURE_NAMES = FEATURE_COLUMNS
 
@@ -41,25 +29,6 @@ if scaler.n_features_in_ != len(FEATURE_NAMES):
         f"defines {len(FEATURE_NAMES)} features."
     )
 
-
-# ============================================================
-# VERIFY TRAINING SCHEMA
-# ============================================================
-# Since the scaler was fitted using a pandas DataFrame,
-# sklearn stores the original training column names in
-# scaler.feature_names_in_.
-#
-# This check ensures that:
-#
-# Training columns
-#       =
-# preprocessing.py columns
-#       =
-# inference columns
-#
-# If they differ, the application will fail immediately
-# instead of silently making incorrect predictions.
-# ============================================================
 
 if not hasattr(scaler, "feature_names_in_"):
     raise RuntimeError(
