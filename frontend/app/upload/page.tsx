@@ -14,6 +14,9 @@ export default function UploadPage() {
 
     const res = await fetch(`${API}/predict`, {
       method: "POST",
+      headers: {
+        "X-API-Key": process.env.NEXT_PUBLIC_API_KEY!,
+      },
       body: formData,
     });
 

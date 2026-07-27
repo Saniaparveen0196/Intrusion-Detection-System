@@ -2,98 +2,30 @@ import numpy as np
 import pandas as pd
 
 from utils.model_loader import model, scaler, label_encoder
+from detection.preprocessing import FEATURE_COLUMNS
 
 
 # ============================================================
-# Canonical Feature Schema
-# Must match the exact order used during model training
+# CANONICAL FEATURE SCHEMA
+# ============================================================
+# The feature schema is defined ONLY in preprocessing.py.
+# This prevents duplicate feature lists from becoming inconsistent.
+#
+# Training order:
+# X = df.drop("Label", axis=1)
+#
+# Therefore, FEATURE_COLUMNS must exactly match the 77 columns
+# used when fitting the scaler and model.
 # ============================================================
 
-FEATURE_NAMES = [
-    "Protocol",
-    "Flow Duration",
-    "Total Fwd Packets",
-    "Total Backward Packets",
-    "Fwd Packets Length Total",
-    "Bwd Packets Length Total",
-    "Fwd Packet Length Max",
-    "Fwd Packet Length Min",
-    "Fwd Packet Length Mean",
-    "Fwd Packet Length Std",
-    "Bwd Packet Length Max",
-    "Bwd Packet Length Min",
-    "Bwd Packet Length Mean",
-    "Bwd Packet Length Std",
-    "Flow Bytes/s",
-    "Flow Packets/s",
-    "Flow IAT Mean",
-    "Flow IAT Std",
-    "Flow IAT Max",
-    "Flow IAT Min",
-    "Fwd IAT Total",
-    "Fwd IAT Mean",
-    "Fwd IAT Std",
-    "Fwd IAT Max",
-    "Fwd IAT Min",
-    "Bwd IAT Total",
-    "Bwd IAT Mean",
-    "Bwd IAT Std",
-    "Bwd IAT Max",
-    "Bwd IAT Min",
-    "Fwd PSH Flags",
-    "Bwd PSH Flags",
-    "Fwd URG Flags",
-    "Bwd URG Flags",
-    "Fwd Header Length",
-    "Bwd Header Length",
-    "Fwd Packets/s",
-    "Bwd Packets/s",
-    "Packet Length Min",
-    "Packet Length Max",
-    "Packet Length Mean",
-    "Packet Length Std",
-    "Packet Length Variance",
-    "FIN Flag Count",
-    "SYN Flag Count",
-    "RST Flag Count",
-    "PSH Flag Count",
-    "ACK Flag Count",
-    "URG Flag Count",
-    "CWE Flag Count",
-    "ECE Flag Count",
-    "Down/Up Ratio",
-    "Avg Packet Size",
-    "Avg Fwd Segment Size",
-    "Avg Bwd Segment Size",
-    "Fwd Avg Bytes/Bulk",
-    "Fwd Avg Packets/Bulk",
-    "Fwd Avg Bulk Rate",
-    "Bwd Avg Bytes/Bulk",
-    "Bwd Avg Packets/Bulk",
-    "Bwd Avg Bulk Rate",
-    "Subflow Fwd Packets",
-    "Subflow Fwd Bytes",
-    "Subflow Bwd Packets",
-    "Subflow Bwd Bytes",
-    "Init Fwd Win Bytes",
-    "Init Bwd Win Bytes",
-    "Fwd Act Data Packets",
-    "Fwd Seg Size Min",
-    "Active Mean",
-    "Active Std",
-    "Active Max",
-    "Active Min",
-    "Idle Mean",
-    "Idle Std",
-    "Idle Max",
-    "Idle Min",
-]
+FEATURE_NAMES = FEATURE_COLUMNS
 
 
 # ============================================================
-# Startup Validation
+# STARTUP VALIDATION
 # ============================================================
 
+# Validate application schema
 if len(FEATURE_NAMES) != 77:
     raise RuntimeError(
         f"Internal feature schema error: "
@@ -101,6 +33,7 @@ if len(FEATURE_NAMES) != 77:
     )
 
 
+# Validate scaler feature count
 if scaler.n_features_in_ != len(FEATURE_NAMES):
     raise RuntimeError(
         f"Model/scaler mismatch: scaler expects "
@@ -109,31 +42,159 @@ if scaler.n_features_in_ != len(FEATURE_NAMES):
     )
 
 
-# Verify that our schema matches the scaler training schema
-EXPECTED_SCALER_FEATURES = list(scaler.feature_names_in_)
+# ============================================================
+# VERIFY TRAINING SCHEMA
+# ============================================================
+# Since the scaler was fitted using a pandas DataFrame,
+# sklearn stores the original training column names in
+# scaler.feature_names_in_.
+#
+# This check ensures that:
+#
+# Training columns
+#       =
+# preprocessing.py columns
+#       =
+# inference columns
+#
+# If they differ, the application will fail immediately
+# instead of silently making incorrect predictions.
+# ============================================================
+
+if not hasattr(scaler, "feature_names_in_"):
+    raise RuntimeError(
+        "Scaler does not contain feature_names_in_. "
+        "The scaler may have been trained using a NumPy array "
+        "instead of a pandas DataFrame."
+    )
+
+
+EXPECTED_SCALER_FEATURES = list(
+    scaler.feature_names_in_
+)
+
 
 if FEATURE_NAMES != EXPECTED_SCALER_FEATURES:
     raise RuntimeError(
-        "Feature schema mismatch between application and trained scaler.\n"
-        f"Application schema: {FEATURE_NAMES}\n"
-        f"Scaler schema: {EXPECTED_SCALER_FEATURES}"
+        "Feature schema mismatch between application and "
+        "trained scaler.\n\n"
+        f"Application schema:\n{FEATURE_NAMES}\n\n"
+        f"Scaler training schema:\n{EXPECTED_SCALER_FEATURES}"
     )
 
 
 # ============================================================
-# Live Network Prediction
+# HELPER: VALIDATE FEATURE DATA
+# ============================================================
+
+def validate_features(df):
+    """
+    Validate that the input DataFrame contains exactly
+    the required model features in the correct order.
+    """
+
+    # --------------------------------------------------------
+    # Check that all required columns exist
+    # --------------------------------------------------------
+
+    missing_columns = [
+        column
+        for column in FEATURE_NAMES
+        if column not in df.columns
+    ]
+
+    if missing_columns:
+        raise ValueError(
+            "Missing required features: "
+            + ", ".join(missing_columns)
+        )
+
+    # --------------------------------------------------------
+    # Select columns in exact training order
+    # --------------------------------------------------------
+
+    df = df[FEATURE_NAMES].copy()
+
+    # --------------------------------------------------------
+    # Validate numeric values
+    # --------------------------------------------------------
+
+    # Convert values to numeric.
+    # Invalid strings become NaN.
+    for column in FEATURE_NAMES:
+        df[column] = pd.to_numeric(
+            df[column],
+            errors="coerce"
+        )
+
+    # --------------------------------------------------------
+    # Check for NaN / missing values
+    # --------------------------------------------------------
+
+    if df.isnull().any().any():
+
+        invalid_columns = df.columns[
+            df.isnull().any()
+        ].tolist()
+
+        raise ValueError(
+            "Input contains missing or non-numeric values "
+            "in the following features: "
+            + ", ".join(invalid_columns)
+        )
+
+    # --------------------------------------------------------
+    # Final column order validation
+    # --------------------------------------------------------
+
+    if list(df.columns) != FEATURE_NAMES:
+        raise ValueError(
+            "Feature column order does not match "
+            "the canonical training schema."
+        )
+
+    return df
+
+
+# ============================================================
+# LIVE NETWORK PREDICTION
 # ============================================================
 
 def predict_live(features):
+    """
+    Predict a single live network flow.
+
+    Parameters
+    ----------
+    features : list, tuple, or numpy.ndarray
+        77 extracted CICIDS2017-style features.
+
+    Returns
+    -------
+    label : str
+        Predicted attack class.
+
+    confidence : float
+        Prediction confidence between 0 and 1.
+    """
 
     # --------------------------------------------------------
     # Validate input type
     # --------------------------------------------------------
 
-    if not isinstance(features, (list, tuple, np.ndarray)):
+    if not isinstance(
+        features,
+        (list, tuple, np.ndarray)
+    ):
         raise ValueError(
             "Features must be a list, tuple, or numpy array."
         )
+
+    # --------------------------------------------------------
+    # Convert NumPy array to list if required
+    # --------------------------------------------------------
+
+    features = list(features)
 
     # --------------------------------------------------------
     # Validate number of features
@@ -156,19 +217,10 @@ def predict_live(features):
     )
 
     # --------------------------------------------------------
-    # Explicitly enforce feature order
+    # Validate and enforce canonical schema
     # --------------------------------------------------------
 
-    df = df[EXPECTED_SCALER_FEATURES]
-
-    # --------------------------------------------------------
-    # Validate numeric values
-    # --------------------------------------------------------
-
-    if df.isnull().any().any():
-        raise ValueError(
-            "Feature vector contains missing or NaN values."
-        )
+    df = validate_features(df)
 
     # --------------------------------------------------------
     # Scale features
@@ -186,19 +238,26 @@ def predict_live(features):
     )
 
     # --------------------------------------------------------
-    # Get predicted class
+    # Get predicted class index
     # --------------------------------------------------------
 
     pred = int(
-        np.argmax(prediction, axis=1)[0]
+        np.argmax(
+            prediction,
+            axis=1
+        )[0]
     )
+
+    # --------------------------------------------------------
+    # Convert class index to original label
+    # --------------------------------------------------------
 
     label = label_encoder.inverse_transform(
         [pred]
     )[0]
 
     # --------------------------------------------------------
-    # Get confidence
+    # Get prediction confidence
     # --------------------------------------------------------
 
     confidence = float(
@@ -206,24 +265,39 @@ def predict_live(features):
     )
 
     # --------------------------------------------------------
-    # DEBUG: Print Full Prediction Probabilities
+    # Debug: Print prediction details
     # --------------------------------------------------------
 
     print("\n" + "=" * 70)
     print("LIVE MODEL PREDICTION")
     print("=" * 70)
 
-    print("Predicted Class :", label)
-    print("Predicted Index :", pred)
-    print("Confidence      :", confidence)
+    print(
+        "Predicted Class :",
+        label
+    )
+
+    print(
+        "Predicted Index :",
+        pred
+    )
+
+    print(
+        "Confidence      :",
+        confidence
+    )
 
     print("\nClass Probabilities:")
 
-    for index, probability in enumerate(prediction[0]):
+    for index, probability in enumerate(
+        prediction[0]
+    ):
 
-        class_name = label_encoder.inverse_transform(
-            [index]
-        )[0]
+        class_name = (
+            label_encoder.inverse_transform(
+                [index]
+            )[0]
+        )
 
         print(
             f"{class_name:<35} "
@@ -236,55 +310,38 @@ def predict_live(features):
 
 
 # ============================================================
-# CSV Prediction
+# CSV PREDICTION
 # ============================================================
 
 def predict_csv(csv_path):
+    """
+    Predict attack classes for a CICIDS2017-style CSV file.
+
+    The CSV must contain the same 77 features used during
+    model training.
+    """
 
     # --------------------------------------------------------
     # Load CSV
     # --------------------------------------------------------
 
-    df = pd.read_csv(csv_path)
+    df = pd.read_csv(
+        csv_path
+    )
 
     # --------------------------------------------------------
-    # Check required columns
+    # Validate and enforce feature schema
     # --------------------------------------------------------
 
-    missing_columns = [
-        column
-        for column in EXPECTED_SCALER_FEATURES
-        if column not in df.columns
-    ]
-
-    if missing_columns:
-
-        raise ValueError(
-            "CSV is missing required features: "
-            + ", ".join(missing_columns)
-        )
-
-    # --------------------------------------------------------
-    # Select columns in exact training order
-    # --------------------------------------------------------
-
-    df = df[EXPECTED_SCALER_FEATURES]
-
-    # --------------------------------------------------------
-    # Validate missing values
-    # --------------------------------------------------------
-
-    if df.isnull().any().any():
-
-        raise ValueError(
-            "CSV contains missing or NaN values."
-        )
+    df = validate_features(df)
 
     # --------------------------------------------------------
     # Scale features
     # --------------------------------------------------------
 
-    X = scaler.transform(df)
+    X = scaler.transform(
+        df
+    )
 
     # --------------------------------------------------------
     # Model prediction
@@ -296,7 +353,7 @@ def predict_csv(csv_path):
     )
 
     # --------------------------------------------------------
-    # Convert predictions to labels
+    # Convert predictions to class indices
     # --------------------------------------------------------
 
     pred = np.argmax(
@@ -304,12 +361,16 @@ def predict_csv(csv_path):
         axis=1
     )
 
+    # --------------------------------------------------------
+    # Convert class indices to original labels
+    # --------------------------------------------------------
+
     labels = label_encoder.inverse_transform(
         pred
     )
 
     # --------------------------------------------------------
-    # Confidence
+    # Get confidence for each prediction
     # --------------------------------------------------------
 
     confidence = np.max(

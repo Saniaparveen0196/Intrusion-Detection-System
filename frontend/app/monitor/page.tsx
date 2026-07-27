@@ -7,7 +7,11 @@ export default function Monitor() {
 
   useEffect(() => {
     const load = () => {
-      fetch(`${API}/api/dashboard`)
+      fetch(`${API}/api/dashboard`, {
+        headers: {
+          "X-API-Key": process.env.NEXT_PUBLIC_API_KEY!,
+        },
+      })
         .then((r) => r.json())
         .then((d) => setData(d.latest));
     };

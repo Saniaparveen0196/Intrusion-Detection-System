@@ -5,7 +5,7 @@ from capture.flow import update_flow, get_finished_flows
 from capture.cicids_features import CICFeatureExtractor
 
 from detection.predictor import predict_live, FEATURE_NAMES
-from config import DATABASE_PATH
+from config import DATABASE_URI
 from database.db import db
 from database.models import Detection
 from utils.logger import logger
@@ -15,7 +15,7 @@ from utils.logger import logger
 
 app = Flask(__name__)
 
-app.config["SQLALCHEMY_DATABASE_URI"] = f"sqlite:///{DATABASE_PATH}"
+app.config["SQLALCHEMY_DATABASE_URI"] = DATABASE_URI
 app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
 
 db.init_app(app)

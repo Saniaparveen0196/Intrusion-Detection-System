@@ -88,7 +88,11 @@ export default function Dashboard() {
 
   const loadDashboard = async () => {
     try {
-      const res = await fetch(`${API}/api/dashboard`);
+      const res = await fetch(`${API}/api/dashboard`, {
+        headers: {
+          "X-API-Key": process.env.NEXT_PUBLIC_API_KEY!,
+        },
+      });
       if (!res.ok) throw new Error("bad response");
       const json = await res.json();
       setData(json);

@@ -7,7 +7,11 @@ export default function History() {
   const [rows, setRows] = useState<any[]>([]);
 
   useEffect(() => {
-    fetch(`${API}/api/dashboard`)
+    fetch(`${API}/api/dashboard`, {
+      headers: {
+        "X-API-Key": process.env.NEXT_PUBLIC_API_KEY!,
+      },
+    })
       .then((r) => r.json())
       .then((d) => setRows(d.latest));
   }, []);

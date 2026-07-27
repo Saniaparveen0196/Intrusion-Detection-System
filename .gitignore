@@ -12,6 +12,9 @@ uploads/
 
 # Python environment
 .env
+.env
+.env.local
+.env.*.local
 
 # Next.js
 frontend/node_modules/
