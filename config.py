@@ -106,7 +106,7 @@ MAX_CONTENT_LENGTH = int(
 
 
 # ============================================================
-# CORS Configuration
+# CORS Configurations
 # ============================================================
 
 CORS_ORIGINS = os.getenv(
