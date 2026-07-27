@@ -1,7 +1,7 @@
 import pytest
 
 from app import app
-
+import os
 
 @pytest.fixture
 def client():
@@ -24,8 +24,12 @@ def test_home_endpoint(client):
 
 
 def test_dashboard_endpoint(client):
-
-    response = client.get("/api/dashboard")
+    response = client.get(
+        "/api/dashboard",
+        headers={
+            "X-API-Key": os.environ["IDS_API_KEY"]
+        }
+    )
 
     assert response.status_code == 200
 
@@ -41,7 +45,7 @@ def test_predict_without_file(client):
 
     response = client.post("/predict")
 
-    assert response.status_code in [400, 401]
+    assert response.status_code == 400
 
     data = response.get_json()
 
