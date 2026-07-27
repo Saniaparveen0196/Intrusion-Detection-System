@@ -13,11 +13,9 @@ on:
 
 jobs:
   test:
-
     runs-on: ubuntu-latest
 
     steps:
-
       - name: Checkout repository
         uses: actions/checkout@v4
 
@@ -32,5 +30,8 @@ jobs:
           pip install -r requirements.txt
 
       - name: Run tests
+        env:
+          DATABASE_URL: sqlite:///test.db
+          IDS_API_KEY: test-api-key
         run: |
           pytest -v
